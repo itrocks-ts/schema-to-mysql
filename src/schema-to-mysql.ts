@@ -8,11 +8,15 @@ export class SchemaToMysql
 
 	columnSql(column: Column)
 	{
+		const date         = ['date', 'datetime'].includes(column.type.name)
+		const defaultValue = (date && (column.default == null))
+			? ((column.type.name === 'date') ? '0000-00-00' : '0000-00-00 00:00:00')
+			: column.default
 		return '`' + column.name + '` '
 			+ this.typeSql(column.type)
-			+ ((column.canBeNull === false)   ? ' NOT NULL' : '')
-			+ ((column.default !== undefined) ? (' DEFAULT ' + this.defaultSql(column.default)) : '')
-			+ (column.autoIncrement           ? ' AUTO_INCREMENT' : '')
+			+ ((date || (column.canBeNull === false)) ? ' NOT NULL' : '')
+			+ ((defaultValue !== undefined) ? (' DEFAULT ' + this.defaultSql(defaultValue)) : '')
+			+ (column.autoIncrement ? ' AUTO_INCREMENT' : '')
 			+ ((['enum', 'string', 'set'].includes(column.type.name) && column.type.collate)
 				? ' COLLATE ' + column.type.collate
 				: ''
