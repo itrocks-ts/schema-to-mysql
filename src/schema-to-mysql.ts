@@ -85,6 +85,9 @@ export class SchemaToMysql
 		const name     = type.name
 		let   typeSql: string
 		switch (name) {
+			case 'blob':
+				typeSql = type.variableLength && length ? 'varbinary(' + length + ')' : name
+				break
 			case 'boolean':
 				typeSql     = 'tinyint'
 				type.signed = false
