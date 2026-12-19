@@ -24,6 +24,9 @@ tables, columns, and indexes.
 
 ## Usage
 
+TEXT and BLOB defaults are rendered as parenthesised literals, as required by MySQL 8.0.13 and later.
+Null defaults retain `DEFAULT NULL`; CHAR, VARCHAR and VARBINARY defaults remain ordinary literals.
+
 Date and datetime columns are always rendered `NOT NULL`, even if the input schema marks them nullable.
 Missing or null defaults become `0000-00-00` for dates and `0000-00-00 00:00:00` for datetimes.
 Explicit non-empty defaults are retained.

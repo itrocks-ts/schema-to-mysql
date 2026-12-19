@@ -12,10 +12,13 @@ export class SchemaToMysql
 		const defaultValue = (date && (column.default == null))
 			? ((column.type.name === 'date') ? '0000-00-00' : '0000-00-00 00:00:00')
 			: column.default
+		const typeSql      = this.typeSql(column.type)
+		const defaultSql   = this.defaultSql(defaultValue)
+		const expression   = /^(tiny|medium|long)?(blob|text)$/.test(typeSql) && (defaultValue != null)
 		return '`' + column.name + '` '
-			+ this.typeSql(column.type)
+			+ typeSql
 			+ ((date || (column.canBeNull === false)) ? ' NOT NULL' : '')
-			+ ((defaultValue !== undefined) ? (' DEFAULT ' + this.defaultSql(defaultValue)) : '')
+			+ ((defaultValue !== undefined) ? (' DEFAULT ' + (expression ? `(${defaultSql})` : defaultSql)) : '')
 			+ (column.autoIncrement ? ' AUTO_INCREMENT' : '')
 			+ ((['enum', 'string', 'set'].includes(column.type.name) && column.type.collate)
 				? ' COLLATE ' + column.type.collate
