@@ -1,7 +1,11 @@
-import { Column } from '@itrocks/schema'
-import { Index }  from '@itrocks/schema'
-import { Table }  from '@itrocks/schema'
-import { Type }   from '@itrocks/schema'
+import { Column }       from '@itrocks/schema'
+import { Index }        from '@itrocks/schema'
+import { Table }        from '@itrocks/schema'
+import { Type }         from '@itrocks/schema'
+import { jsonIndexSql } from './json'
+
+export { jsonExpression } from './json'
+export { jsonExtract }    from './json'
 
 export class SchemaToMysql
 {
@@ -12,16 +16,19 @@ export class SchemaToMysql
 		const defaultValue = (date && (column.default == null))
 			? ((column.type.name === 'date') ? '0000-00-00' : '0000-00-00 00:00:00')
 			: column.default
-		const typeSql      = this.typeSql(column.type)
-		const defaultSql   = this.defaultSql(defaultValue)
-		const expression   = /^(tiny|medium|long)?(blob|text)$/.test(typeSql) && (defaultValue != null)
+		const defaultSql = this.defaultSql(defaultValue)
+		const typeSql    = this.typeSql(column.type)
+		const expression = /^(tiny|medium|long)?(blob|text)$/.test(typeSql) && (defaultValue != null)
 		return '`' + column.name + '` '
 			+ typeSql
 			+ ((date || (column.canBeNull === false)) ? ' NOT NULL' : '')
-			+ ((defaultValue !== undefined) ? (' DEFAULT ' + (expression ? `(${defaultSql})` : defaultSql)) : '')
+			+ ((defaultValue !== undefined)
+				? (' DEFAULT ' + (expression ? `(${defaultSql})` : defaultSql))
+				: ''
+			)
 			+ (column.autoIncrement ? ' AUTO_INCREMENT' : '')
 			+ ((['enum', 'string', 'set'].includes(column.type.name) && column.type.collate)
-				? ' COLLATE ' + column.type.collate
+				? (' COLLATE ' + column.type.collate)
 				: ''
 			)
 	}
@@ -48,7 +55,9 @@ export class SchemaToMysql
 	indexSql(index: Index)
 	{
 		const keysSql = ' ('
-			+ index.keys.map(key => '`' + key.columnName + '`' + (key.length ? '(' + key.length + ')' : '')).join(',')
+			+ index.keys.map(key => jsonIndexSql(key)
+				?? ('`' + key.columnName.replaceAll('`', '``') + '`' + (key.length ? ('(' + key.length + ')') : ''))
+			).join(',')
 			+ ')'
 		return (index.type === 'primary')
 			? ('PRIMARY KEY' + keysSql)
@@ -64,9 +73,11 @@ export class SchemaToMysql
 	{
 		const columnsSql = this.columnsSql(table.columns)
 		const indexesSql = this.indexesSql(table.indexes)
-		return this.tableSql(table) + ' (\n'
+		return this.tableSql(table)
+			+ ' (\n'
 			+ columnsSql
-			+ (indexesSql ? ',' + indexesSql : '') + '\n)'
+			+ (indexesSql ? (',' + indexesSql) : '')
+			+ '\n)'
 			+ this.tableSqlEnd(table)
 	}
 
@@ -84,14 +95,16 @@ export class SchemaToMysql
 
 	typeSql(type: Type)
 	{
-		const length   = type.length
-		const name     = type.name
+		const length = type.length
+		const name   = type.name
 		let   typeSql: string
 		switch (name) {
 			case 'blob':
-				typeSql = (length && (length > 16_777_215)) ? 'longblob'
-					: (length && (length > 65_535)) ? 'mediumblob'
-					: (type.variableLength && length) ? 'varbinary(' + length + ')' : name
+				typeSql =
+					(length && (length > 16_777_215)) ? 'longblob' :
+					(length && (length > 65_535))     ? 'mediumblob' :
+					(type.variableLength && length)   ? ('varbinary(' + length + ')') :
+					name
 				break
 			case 'boolean':
 				typeSql     = 'tinyint'
@@ -104,35 +117,39 @@ export class SchemaToMysql
 				const maxValue = type.maxValue as number | undefined
 				if (maxValue !== undefined) {
 					if (type.signed) {
-						typeSql = (maxValue > 2_147_483_647) ? 'bigint'
-							: (maxValue > 8_388_607) ? 'int'
-							: (maxValue > 32_767) ? 'mediumint'
-							: (maxValue > 127) ? 'smallint'
-							: 'tinyint'
+						typeSql =
+							(maxValue > 2_147_483_647) ? 'bigint' :
+							(maxValue > 8_388_607)     ? 'int' :
+							(maxValue > 32_767)        ? 'mediumint' :
+							(maxValue > 127)           ? 'smallint' :
+							'tinyint'
 					}
 					else {
-						typeSql = (maxValue > 4_294_967_295) ? 'bigint'
-							: (maxValue > 16_777_215) ? 'int'
-							: (maxValue > 65_535) ? 'mediumint'
-							: (maxValue > 255) ? 'smallint'
-							: 'tinyint'
+						typeSql =
+							(maxValue > 4_294_967_295) ? 'bigint' :
+							(maxValue > 16_777_215)    ? 'int' :
+							(maxValue > 65_535)        ? 'mediumint' :
+							(maxValue > 255)           ? 'smallint' :
+							'tinyint'
 					}
 				}
 				else {
-					typeSql = (length === undefined) ? 'bigint'
-						: (length > 9) ? 'bigint'
-						: (length > 7) ? 'int'
-						: (length > 4) ? 'mediumint'
-						: (length > 2) ? 'smallint'
-						: 'tinyint'
+					typeSql =
+						(length === undefined) ? 'bigint' :
+						(length > 9)           ? 'bigint' :
+						(length > 7)           ? 'int' :
+						(length > 4)           ? 'mediumint' :
+						(length > 2)           ? 'smallint' :
+						'tinyint'
 				}
 				break
 			case 'string':
-				typeSql = (length === undefined) ? 'longtext'
-					: (length > 16_777_215) ? 'longtext'
-					: (length > 65_535) ? 'mediumtext'
-					: (length > 255) ? 'text'
-					: ((type.variableLength ? 'var' : '') + 'char(' + length + ')')
+				typeSql =
+					(length === undefined) ? 'longtext' :
+					(length > 16_777_215)  ? 'longtext' :
+					(length > 65_535)      ? 'mediumtext' :
+					(length > 255)         ? 'text' :
+					((type.variableLength ? 'var' : '') + 'char(' + length + ')')
 				break
 			default:
 				typeSql = name

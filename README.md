@@ -294,3 +294,11 @@ constructing your own SQL from low-level pieces.
 - **Custom DDL generators**: Reuse the low-level helpers (`columnSql`,
   `indexSql`, `typeSql`, etc.) when you need to generate partial DDL fragments
   or specialized statements beyond a simple `CREATE TABLE`.
+
+## JSON columns and functional indexes
+
+JSON types render as native `json` columns. JSON index metadata renders typed functional keys or MySQL multi-valued
+keys. The exported `jsonExpression(columnSql, path, scalarType, array = false)` produces the corresponding expression
+for trusted adapter-supplied column SQL; JSON path segments are quoted. String keys use `CHAR(255)`.
+
+`jsonExtract(columnSql, path)` renders an uncast extraction, for example when checking array membership.
