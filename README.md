@@ -29,6 +29,7 @@ Null defaults retain `DEFAULT NULL`; CHAR, VARCHAR and VARBINARY defaults remain
 
 Date and datetime columns are always rendered `NOT NULL`, even if the input schema marks them nullable.
 Missing or null defaults become `0000-00-00` for dates and `0000-00-00 00:00:00` for datetimes.
+A datetime with `precision: 3` renders as `datetime(3)` with a zero default of `0000-00-00 00:00:00.000`.
 Explicit non-empty defaults are retained.
 
 `@itrocks/schema-to-mysql` exposes a single class, `SchemaToMysql`. It converts
@@ -188,7 +189,7 @@ delegates to `columnSql` for each element.
 Returns a multiline string with one column definition per line, separated by
 commas, suitable for inclusion inside `CREATE TABLE (...)`.
 
-#### `defaultSql(value: any): string`
+#### `defaultSql(value: any, type?: Type): string`
 
 Converts a JavaScript value into a SQL literal suitable for use in a
 `DEFAULT` clause.
@@ -199,7 +200,8 @@ Behavior:
 
 - `null` becomes `NULL`.
 - `string` values are quoted and single quotes are escaped.
-- `Date` values are formatted as `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.
+- `Date` values are formatted as `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`. A datetime with fractional precision
+  includes the time and the requested number of fractional digits, even at midnight.
 - Any other value is converted using JavaScript string coercion.
 
 You rarely need to call this directly; it is used by `columnSql` when
@@ -268,6 +270,7 @@ Translates a `Type` object into a MySQL column type.
 
 Behavior overview:
 
+- For `datetime`, uses `datetime(precision)` when the precision is positive and `datetime` otherwise.
 - For `decimal`, uses `decimal(length, precision)`.
 - For `integer`, chooses between `tinyint`, `smallint`, `mediumint`, `int`,
   and `bigint` based on `length` or `maxValue`, and respects `signed`.

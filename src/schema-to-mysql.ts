@@ -13,10 +13,12 @@ export class SchemaToMysql
 	columnSql(column: Column)
 	{
 		const date         = ['date', 'datetime'].includes(column.type.name)
-		const defaultValue = (date && (column.default == null))
-			? ((column.type.name === 'date') ? '0000-00-00' : '0000-00-00 00:00:00')
-			: column.default
-		const defaultSql = this.defaultSql(defaultValue)
+		const defaultValue =
+			!date || (column.default != null) ? column.default :
+			(column.type.name === 'date')     ? '0000-00-00' :
+			column.type.precision             ? ('0000-00-00 00:00:00.' + '0'.repeat(column.type.precision)) :
+			'0000-00-00 00:00:00'
+		const defaultSql = this.defaultSql(defaultValue, column.type)
 		const typeSql    = this.typeSql(column.type)
 		const expression = /^(tiny|medium|long)?(blob|text)$/.test(typeSql) && (defaultValue != null)
 		return '`' + column.name + '` '
@@ -38,7 +40,7 @@ export class SchemaToMysql
 		return columns.map(column => this.columnSql(column)).join(',\n')
 	}
 
-	defaultSql(value: any)
+	defaultSql(value: any, type?: Type)
 	{
 		if (value === null) {
 			return 'NULL'
@@ -47,7 +49,12 @@ export class SchemaToMysql
 			return "'" + value.replaceAll("'", "''") + "'"
 		}
 		if (value instanceof Date) {
-			return "'" + value.toISOString().slice(0, (value.getTime() % 864e5) ? 19 : 10).replace('T', ' ') + "'"
+			const iso = value.toISOString().replace('T', ' ')
+			if ((type?.name === 'datetime') && type.precision) {
+				const fraction = iso.slice(20, 23).padEnd(type.precision, '0').slice(0, type.precision)
+				return "'" + iso.slice(0, 19) + '.' + fraction + "'"
+			}
+			return "'" + iso.slice(0, (value.getTime() % 864e5) ? 19 : 10) + "'"
 		}
 		return '' + value
 	}
@@ -109,6 +116,9 @@ export class SchemaToMysql
 			case 'boolean':
 				typeSql     = 'tinyint'
 				type.signed = false
+				break
+			case 'datetime':
+				typeSql = type.precision ? (name + '(' + type.precision + ')') : name
 				break
 			case 'decimal':
 				typeSql = 'decimal(' + type.length + ',' + type.precision + ')'
